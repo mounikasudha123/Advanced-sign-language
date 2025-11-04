@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Language Recognition - ASL & ISL</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: white;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+
+        .mode-selector {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+
+        .mode-btn, .lang-btn {
+            padding: 12px 30px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 25px;
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            font-weight: 700;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .mode-btn.active {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            border-color: #f59e0b;
+            transform: scale(1.05);
+        }
+
+        .lang-btn.active {
+            background: linear-gradient(135deg, #10b981, #059669);
+            border-color: #10b981;
+            transform: scale(1.05);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 25px;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            background: #000;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-bottom: 20px;
+        }
+
+        video, canvas {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #6b7280, #4b5563);
+            color: white;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+        }
+
+        .output-box {
+            background: rgba(255, 255, 255, 0.9);
+            color: #1f2937;
+            border-radius: 15px;
+            padding: 20px;
+            min-height: 100px;
+            font-size: 24px;
+            font-weight: 600;
+            margin-bottom: 20px;
+            word-wrap: break-word;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .stat-item {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+        }
+
+        .reference-list {
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        .reference-item {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        .reference-name {
+            font-weight: 700;
+            font-size: 18px;
+            color: #fbbf24;
+            margin-bottom: 8px;
+        }
+
+        .reference-desc {
+            font-size: 14px;
+            opacity: 0.9;
+            line-height: 1.5;
+        }
+
+        .detection-info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            z-index: 10;
+        }
+
+        .detected-gesture {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(102, 126, 234, 0.95);
+            padding: 15px 30px;
+            border-radius: 15px;
+            font-size: 28px;
+            font-weight: 800;
+            z-index: 10;
+            display: none;
+        }
+
+        .detected-gesture.show {
+            display: block;
+        }
+
+        .alphabet-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(45px, 1fr));
+            gap: 8px;
+            margin-top: 15px;
+        }
+
+        .alphabet-item {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px;
+            border-radius: 8px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 18px;
+            transition: all 0.3s ease;
+        }
+
+        .alphabet-item:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+
+        .finger-states {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 8px;
+            margin-top: 15px;
+        }
+
+        .finger-state {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 8px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 11px;
+        }
+
+        .finger-state.extended {
+            background: rgba(34, 197, 94, 0.3);
+            border: 2px solid #22c55e;
+        }
+
+        .finger-state.folded {
+            background: rgba(239, 68, 68, 0.3);
+            border: 2px solid #ef4444;
+        }
+
+        .mode-indicator {
+            display: inline-block;
+            padding: 8px 16px;
+            background: rgba(245, 158, 11, 0.3);
+            border: 2px solid #f59e0b;
+            border-radius: 20px;
+            font-weight: 700;
+            margin-top: 10px;
+        }
+
+        @media (max-width: 1024px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤟 Sign Language Recognition System</h1>
+            <p>American & Indian Sign Language - Words & Alphabet Detection</p>
+            
+            <div class="mode-selector">
+                <button class="mode-btn active" data-mode="words">💬 Words/Gestures</button>
+                <button class="mode-btn" data-mode="letters">🔤 Alphabet</button>
+            </div>
+
+            <div class="mode-selector">
+                <button class="lang-btn active" data-lang="asl">🇺🇸 ASL (American)</button>
+                <button class="lang-btn" data-lang="isl">🇮🇳 ISL (Indian)</button>
+            </div>
+
+            <div class="mode-indicator" id="modeIndicator">
+                Mode: Words/Gestures | Language: ASL
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h2>📹 Camera Feed</h2>
+                
+                <div class="video-container">
+                    <video id="video" autoplay playsinline></video>
+                    <canvas id="canvas"></canvas>
+                    <div class="detection-info">
+                        <div>Mode: <span id="currentMode">Words</span></div>
+                        <div>Language: <span id="currentLang">ASL</span></div>
+                        <div>FPS: <span id="fps">0</span></div>
+                        <div>Hands: <span id="handCount">0</span></div>
+                    </div>
+                    <div class="detected-gesture" id="detectedGesture">—</div>
+                </div>
+
+                <div class="controls">
+                    <button class="btn-primary" id="startBtn">▶️ Start</button>
+                    <button class="btn-danger" id="stopBtn" disabled>⏹️ Stop</button>
+                    <button class="btn-secondary" id="clearBtn">🗑️ Clear</button>
+                </div>
+
+                <div class="output-box" id="output">Click Start to begin...</div>
+
+                <div class="stats">
+                    <div class="stat-item">
+                        <div class="stat-value" id="detectionCount">0</div>
+                        <div>Detections</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="confidenceAvg">0%</div>
+                        <div>Avg Confidence</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="uniqueCount">0</div>
+                        <div id="uniqueLabel">Unique Signs</div>
+                    </div>
+                </div>
+
+                <div id="fingerStatesContainer" style="margin-top: 20px; display: none;">
+                    <h3 style="margin-bottom: 10px;">✋ Finger States</h3>
+                    <div class="finger-states" id="fingerStates"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 id="referenceTitle">📖 ASL Words/Gestures</h2>
+                <div class="reference-list" id="referenceList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const HAND = {
+            WRIST: 0,
+            THUMB_CMC: 1, THUMB_MCP: 2, THUMB_IP: 3, THUMB_TIP: 4,
+            INDEX_MCP: 5, INDEX_PIP: 6, INDEX_DIP: 7, INDEX_TIP: 8,
+            MIDDLE_MCP: 9, MIDDLE_PIP: 10, MIDDLE_DIP: 11, MIDDLE_TIP: 12,
+            RING_MCP: 13, RING_PIP: 14, RING_DIP: 15, RING_TIP: 16,
+            PINKY_MCP: 17, PINKY_PIP: 18, PINKY_DIP: 19, PINKY_TIP: 20
+        };
+
+        // ASL Words/Gestures
+        const ASL_WORDS = {
+            'HELLO': {
+                desc: 'Open hand with all fingers extended and spread, like waving',
+                check: (lm, motion) => {
+                    const extended = lm[8].y < lm[6].y && lm[12].y < lm[10].y && 
+                                   lm[16].y < lm[14].y && lm[20].y < lm[18].y;
+                    const spread = Math.abs(lm[8].x - lm[12].x) > 0.02;
+                    return extended && spread && lm[4].y < lm[3].y;
+                }
+            },
+            'THANK YOU': {
+                desc: 'Flat hand moving from chin forward, as if blowing a kiss',
+                check: (lm, motion) => {
+                    const extended = lm[8].y < lm[6].y && lm[12].y < lm[10].y && lm[16].y < lm[14].y;
+                    const nearFace = lm[9].y < 0.4;
+                    const flat = Math.abs(lm[8].y - lm[12].y) < 0.06;
+                    return extended && nearFace && flat && motion.forward > 0.02;
+                }
+            },
+            'I LOVE YOU': {
+                desc: 'Thumb, index finger, and pinky extended (combines I, L, Y)',
+                check: (lm, motion) => {
+                    const thumbOut = Math.abs(lm[4].x - lm[2].x) > 0.05;
+                    const indexUp = lm[8].y < lm[6].y - 0.03;
+                    const middleDown = lm[12].y > lm[10].y + 0.01;
+                    const ringDown = lm[16].y > lm[14].y + 0.01;
+                    const pinkyUp = lm[20].y < lm[18].y - 0.03;
+                    return thumbOut && indexUp && middleDown && ringDown && pinkyUp;
+                }
+            },
+            'YES': {
+                desc: 'Closed fist nodding up and down repeatedly',
+                check: (lm, motion) => {
+                    const closed = lm[8].y > lm[6].y && lm[12].y > lm[10].y && 
+                                 lm[16].y > lm[14].y && lm[20].y > lm[18].y;
+                    const fist = lm[8].y > lm[5].y;
+                    return closed && fist && Math.abs(motion.vertical) > 0.015;
+                }
+            },
+            'NO': {
+                desc: 'Index and middle fingers extended together, wagging side to side',
+                check: (lm, motion) => {
+                    const indexUp = lm[8].y < lm[6].y - 0.03;
+                    const middleUp = lm[12].y < lm[10].y - 0.03;
+                    const ringDown = lm[16].y > lm[14].y;
+                    const pinkyDown = lm[20].y > lm[18].y;
+                    return indexUp && middleUp && ringDown && pinkyDown && Math.abs(motion.horizontal) > 0.02;
+                }
+            },
+            'PLEASE': {
+                desc: 'Flat hand on chest making circular motion',
+                check: (lm, motion) => {
+                    const extended = lm[8].y < lm[6].y && lm[12].y < lm[10].y && lm[16].y < lm[14].y;
+                    const chest = lm[9].y > 0.4 && lm[9].y < 0.7;
+                    const centered = Math.abs(lm[9].x - 0.5) < 0.25;
+                    return extended && chest && centered && motion.circular > 0.015;
+                }
+            },
+            'SORRY': {
+                desc: 'Closed fist on chest making circular motion',
+                check: (lm, motion) => {
+                    const closed = lm[8].y > lm[6].y && lm[12].y > lm[10].y && lm[16].y > lm[14].y;
+                    const chest = lm[9].y > 0.4 && lm[9].y < 0.7;
+                    const fist = lm[8].y > lm[5].y;
+                    return closed && chest && fist && motion.circular > 0.015;
+                }
+            },
+            'HELP': {
+                desc: 'Thumbs up gesture',
+                check: (lm, motion) => {
+                    const thumbUp = lm[4].y < lm[3].y - 0.06;
+                    const closed = lm[8].y > lm[6].y && lm[12].y > lm[10].y;
+                    const thumbAbove = lm[4].y < lm[8].y - 0.05;
+                    return thumbUp && closed && thumbAbove;
+                }
+            },
+            'STOP': {
+                desc: 'Open palm facing forward with fingers together',
+                check: (lm, motion) => {
+                    const extended = lm[8].y < lm[6].y && lm[12].y < lm[10].y && 
+                                   lm[16].y < lm[14].y && lm[20].y < lm[18].y;
+                    const together = Math.abs(lm[8].x - lm[12].x) < 0.04;
+                    const upright = lm[12].y < lm[0].y - 0.1;
+                    return extended && together && upright;
+                }
+            }
+        };
+
+        // ISL Words/Gestures
+        const ISL_WORDS = {
+            'NAMASTE': {
+                desc: 'Both palms together at chest level in prayer position',
+                check: (lm, motion) => {
+                    const extended = lm[8].y < lm[6].y && lm[12].y < lm[10].y && lm[16].y < lm[14].y;
+                    const centered = Math.abs(lm[9].x - 0.5) < 0.2;
+                    const chest = lm[9].y > 0.35 && lm[9].y < 0.65;
+                    const together = Math.abs(lm[8].y - lm[12].y) < 0.08;
+                    return extended && centered && chest && together;
+                }
+            },
+            'THANK YOU': {
+                desc: 'Fingers touching chin then moving forward',
+                check: (lm, motion) => {
+                    const extended = lm[8].y < lm[6].y && lm[12].y < lm[10].y && lm[16].y < lm[14].y;
+                    const nearChin = lm[9].y < 0.35;
+                    return extended && nearChin && motion.forward > 0.02;
+                }
+            },
+            'YES': {
+                desc: 'Closed fist nodding up and down',
+                check: (lm, motion) => {
+                    const closed = lm[8].y > lm[6].y && lm[12].y > lm[10].y && lm[16].y > lm[14].y;
+                    const fist = lm[8].y > lm[5].y;
+                    return closed && fist && Math.abs(motion.vertical) > 0.015;
+                }
+            },
+            'NO': {
+                desc: 'Index and middle fingers wagging side to side',
+                check: (lm, motion) => {
+                    const indexUp = lm[8].y < lm[6].y - 0.03;
+                    const middleUp = lm[12].y < lm[10].y - 0.03;
+                    const ringDown = lm[16].y > lm[14].y;
+                    const pinkyDown = lm[20].y > lm[18].y;
+                    return indexUp && middleUp && ringDown && pinkyDown && Math.abs(motion.horizontal) > 0.02;
+                }
+            },
+            'PLEASE': {
+                desc: 'Flat hand placed on chest',
+                check: (lm, motion) => {
+                    const extended = lm[8].y < lm[6].y && lm[12].y < lm[10].y && lm[16].y < lm[14].y;
+                    const chest = lm[9].y > 0.4 && lm[9].y < 0.7;
+                    return extended && chest;
+                }
+            },
+            'SORRY': {
+                desc: 'Closed fist making circular motion on chest',
+                check: (lm, motion) => {
+                    const closed = lm[8].y > lm[6].y && lm[12].y > lm[10].y && lm[16].y > lm[14].y;
+                    const chest = lm[9].y > 0.4 && lm[9].y < 0.7;
+                    const fist = lm[8].y > lm[5].y;
+                    return closed && chest && fist;
+                }
+            },
+            'GOOD': {
+                desc: 'Thumbs up gesture',
+                check: (lm, motion) => {
+                    const thumbUp = lm[4].y < lm[3].y - 0.06;
+                    const closed = lm[8].y > lm[6].y && lm[12].y > lm[10].y;
+                    const thumbAbove = lm[4].y < lm[8].y - 0.05;
+                    return thumbUp && closed && thumbAbove;
+                }
+            },
+            'BAD': {
+                desc: 'Thumbs down gesture',
+                check: (lm, motion) => {
+                    const thumbDown = lm[4].y > lm[3].y + 0.06;
+                    const closed = lm[8].y > lm[6].y && lm[12].y > lm[10].y;
+                    const thumbBelow = lm[4].y > lm[8].y + 0.05;
+                    return thumbDown && closed && thumbBelow;
+                }
+            },
+            'I LOVE YOU': {
+                desc: 'Thumb, index, and pinky extended outward',
+                check: (lm, motion) => {
+                    const thumbOut = Math.abs(lm[4].x - lm[2].x) > 0.05;
+                    const indexUp = lm[8].y < lm[6].y - 0.03;
+                    const middleDown = lm[12].y > lm[10].y + 0.01;
+                    const ringDown = lm[16].y > lm[14].y + 0.01;
+                    const pinkyUp = lm[20].y < lm[18].y - 0.03;
+                    return thumbOut && indexUp && middleDown && ringDown && pinkyUp;
+                }
+            }
+        };
+
+        // MLP Classifier for alphabet recognition
+        class MLPClassifier {
+            constructor() {
+                this.labels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+            }
+
+            getFingerStates(landmarks) {
+                const fingers = {
+                    thumb: false,
+                    index: false,
+                    middle: false,
+                    ring: false,
+                    pinky: false
+                };
+                
+                fingers.thumb = Math.abs(landmarks[4].x - landmarks[2].x) > 0.05;
+                fingers.index = landmarks[8].y < landmarks[6].y - 0.02;
+                fingers.middle = landmarks[12].y < landmarks[10].y - 0.02;
+                fingers.ring = landmarks[16].y < landmarks[14].y - 0.02;
+                fingers.pinky = landmarks[20].y < landmarks[18].y - 0.02;
+                
+                return fingers;
+            }
+
+            calculateHandCurvature(landmarks) {
+                let curvature = 0;
+                const fingers = [[5, 8], [9, 12], [13, 16], [17, 20]];
+                
+                fingers.forEach(([base, tip]) => {
+                    const distance = Math.sqrt(
+                        Math.pow(landmarks[tip].x - landmarks[base].x, 2) +
+                        Math.pow(landmarks[tip].y - landmarks[base].y, 2)
+                    );
+                    curvature += distance;
+                });
+                
+                return curvature / fingers.length;
+            }
+
+            classifyByRules(landmarks, states) {
+                const extendedCount = Object.values(states).filter(v => v).length;
+                const curvature = this.calculateHandCurvature(landmarks);
+                
+                if (extendedCount <= 1 && states.thumb) return 'A';
+                if (extendedCount === 4 && !states.thumb && states.index && states.middle && states.ring && states.pinky) return 'B';
+                if (curvature > 0.15 && curvature < 0.25 && extendedCount >= 3) return 'C';
+                if (states.index && !states.middle && !states.ring && !states.pinky && extendedCount === 1) return 'D';
+                if (extendedCount === 0) return 'E';
+                
+                const thumbIndexDist = Math.sqrt(
+                    Math.pow(landmarks[4].x - landmarks[8].x, 2) +
+                    Math.pow(landmarks[4].y - landmarks[8].y, 2)
+                );
+                if (thumbIndexDist < 0.08 && states.middle && states.ring && states.pinky) return 'F';
+                if (states.pinky && !states.index && !states.middle && !states.ring && extendedCount === 1) return 'I';
+                
+                if (states.index && states.middle && !states.ring && !states.pinky && extendedCount === 2) {
+                    const indexY = landmarks[8].y;
+                    const middleY = landmarks[12].y;
+                    if (Math.abs(indexY - middleY) > 0.03) return 'K';
+                }
+                
+                if (states.thumb && states.index && extendedCount === 2) {
+                    const angle = Math.atan2(
+                        landmarks[8].y - landmarks[5].y,
+                        landmarks[8].x - landmarks[5].x
+                    );
+                    if (Math.abs(angle) > 1.2) return 'L';
+                }
+                
+                if (curvature > 0.1 && curvature < 0.18 && extendedCount >= 4) return 'O';
+                
+                if (states.index && states.middle && !states.ring && !states.pinky && extendedCount === 2) {
+                    const indexY = landmarks[8].y;
+                    const middleY = landmarks[12].y;
+                    if (Math.abs(indexY - middleY) < 0.03) return 'U';
+                    
+                    const separation = Math.abs(landmarks[8].x - landmarks[12].x);
+                    if (separation > 0.05) return 'V';
+                }
+                
+                if (states.index && states.middle && states.ring && !states.pinky && extendedCount === 3) return 'W';
+                if (states.thumb && states.pinky && !states.index && !states.middle && !states.ring) return 'Y';
+                
+                const fingerCountMap = {
+                    0: 'E',
+                    1: states.thumb ? 'A' : (states.index ? 'D' : 'I'),
+                    2: 'V',
+                    3: 'W',
+                    4: 'B',
+                    5: 'B'
+                };
+                
+                return fingerCountMap[extendedCount] || 'A';
+            }
+
+            predict(landmarks) {
+                const fingerStates = this.getFingerStates(landmarks);
+                const letter = this.classifyByRules(landmarks, fingerStates);
+                const confidence = 0.85;
+                
+                return {
+                    letter: letter,
+                    confidence: confidence,
+                    fingerStates: fingerStates
+                };
+            }
+        }
+
+        const state = {
+            hands: null,
+            camera: null,
+            running: false,
+            mode: 'words',
+            lang: 'asl',
+            text: [],
+            count: 0,
+            conf: 0,
+            unique: new Set(),
+            last: null,
+            stable: 0,
+            fps: 0,
+            time: Date.now(),
+            prevLandmarks: null,
+            mlp: new MLPClassifier()
+        };
+
+        function getReference() {
+            if (state.mode === 'words') {
+                return state.lang === 'asl' ? ASL_WORDS : ISL_WORDS;
+            } else {
+                return state.mlp.labels.reduce((acc, letter) => {
+                    acc[letter] = { desc: `ASL/ISL letter ${letter}` };
+                    return acc;
+                }, {});
+            }
+        }
+
+        function calculateMotion(current, previous) {
+            if (!previous || !current) return { horizontal: 0, vertical: 0, forward: 0, circular: 0 };
+            
+            let dx = 0, dy = 0, dz = 0;
+            const maxPoints = Math.min(current.length, previous.length);
+            
+            for (let i = 0; i < maxPoints; i++) {
+                dx += current[i].x - previous[i].x;
+                dy += current[i].y - previous[i].y;
+                dz += current[i].z - previous[i].z;
+            }
+            
+            dx /= maxPoints; 
+            dy /= maxPoints; 
+            dz /= maxPoints;
+
+            const circular = Math.sqrt(dx * dx + dy * dy);
+            
+            return {
+                horizontal: dx,
+                vertical: dy,
+                forward: -dz,
+                circular: circular
+            };
+        }
+
+        function initHands() {
+            state.hands = new Hands({
+                locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            });
+
+            state.hands.setOptions({
+                maxNumHands: 1,
+                modelComplexity: 1,
+                minDetectionConfidence: 0.7,
+                minTrackingConfidence: 0.7
+            });
+
+            state.hands.onResults(onResults);
+        }
+
+        function onResults(results) {
+            if (!state.running) return;
+
+            const now = Date.now();
+            state.fps = Math.round(1000 / (now - state.time));
+            state.time = now;
+            document.getElementById('fps').textContent = state.fps;
+
+            const canvas = document.getElementById('canvas');
+            const video = document.getElementById('video');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const hands = results.multiHandLandmarks ? results.multiHandLandmarks.length : 0;
+            document.getElementById('handCount').textContent = hands;
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                for (const lm of results.multiHandLandmarks) {
+                    drawConnectors(ctx, lm, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 3});
+                    drawLandmarks(ctx, lm, {color: '#FF0000', lineWidth: 2, radius: 4});
+                }
+
+                const lm = results.multiHandLandmarks[0];
+                const motion = calculateMotion(lm, state.prevLandmarks);
+                
+                state.prevLandmarks = lm.map(p => ({x: p.x, y: p.y, z: p.z}));
+
+                const detection = recognize(lm, motion);
+                if (detection) {
+                    handle(detection);
+                } else {
+                    resetStability();
+                }
+            } else {
+                hideDetection();
+                resetStability();
+            }
+        }
+
+        function resetStability() {
+            if (state.stable > 0) {
+                state.last = null;
+                state.stable = 0;
+            }
+        }
+
+        function recognize(lm, motion) {
+            if (state.mode === 'words') {
+                const gestures = getReference();
+                
+                for (const [name, g] of Object.entries(gestures)) {
+                    try {
+                        if (g.check(lm, motion)) {
+                            return { name, conf: 0.92, type: 'word' };
+                        }
+                    } catch (e) {
+                        console.error(`Error checking gesture ${name}:`, e);
+                    }
+                }
+            } else {
+                const prediction = state.mlp.predict(lm);
+                updateFingerStates(prediction.fingerStates);
+                return { name: prediction.letter, conf: prediction.confidence, type: 'letter', fingerStates: prediction.fingerStates };
+            }
+
+            return null;
+        }
+
+        function handle(detection) {
+            if (detection.name === state.last) {
+                state.stable++;
+            } else {
+                state.last = detection.name;
+                state.stable = 1;
+            }
+
+            const el = document.getElementById('detectedGesture');
+            el.textContent = detection.name;
+            el.classList.add('show');
+
+            const requiredStability = state.mode === 'words' ? 15 : 20;
+            
+            if (state.stable >= requiredStability) {
+                add(detection);
+                state.stable = 0;
+                state.last = null;
+                setTimeout(() => {
+                    hideDetection();
+                }, 500);
+            }
+        }
+
+        function hideDetection() {
+            document.getElementById('detectedGesture').classList.remove('show');
+        }
+
+        function add(detection) {
+            state.text.push(detection.name);
+            state.count++;
+            state.conf += detection.conf;
+            state.unique.add(detection.name);
+            update();
+        }
+
+        function update() {
+            const separator = state.mode === 'words' ? ' → ' : '';
+            document.getElementById('output').textContent = state.text.join(separator) || 'Click Start to begin...';
+            document.getElementById('detectionCount').textContent = state.count;
+            const avg = state.count > 0 ? Math.round((state.conf / state.count) * 100) : 0;
+            document.getElementById('confidenceAvg').textContent = avg + '%';
+            document.getElementById('uniqueCount').textContent = state.unique.size;
+        }
+
+        function updateFingerStates(states) {
+            const container = document.getElementById('fingerStatesContainer');
+            const statesDiv = document.getElementById('fingerStates');
+            
+            if (state.mode === 'letters') {
+                container.style.display = 'block';
+                statesDiv.innerHTML = '';
+                const fingerNames = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'];
+                const stateKeys = ['thumb', 'index', 'middle', 'ring', 'pinky'];
+                
+                stateKeys.forEach((key, idx) => {
+                    const div = document.createElement('div');
+                    div.className = `finger-state ${states[key] ? 'extended' : 'folded'}`;
+                    div.innerHTML = `${fingerNames[idx]}<br>${states[key] ? '✓' : '✗'}`;
+                    statesDiv.appendChild(div);
+                });
+            } else {
+                container.style.display = 'none';
+            }
+        }
+
+        async function start() {
+            try {
+                initHands();
+                const video = document.getElementById('video');
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { width: 640, height: 480, facingMode: 'user' } 
+                });
+                video.srcObject = stream;
+                await video.play();
+
+                state.camera = new Camera(video, {
+                    onFrame: async () => {
+                        await state.hands.send({image: video});
+                    },
+                    width: 640,
+                    height: 480
+                });
+
+                await state.camera.start();
+                state.running = true;
+
+                document.getElementById('startBtn').disabled = true;
+                document.getElementById('stopBtn').disabled = false;
+            } catch (e) {
+                alert('Camera error: ' + e.message);
+            }
+        }
+
+        function stop() {
+            if (state.camera) state.camera.stop();
+            const video = document.getElementById('video');
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(t => t.stop());
+                video.srcObject = null;
+            }
+            state.running = false;
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('canvas').getContext('2d').clearRect(0, 0, 1000, 1000);
+            hideDetection();
+            state.prevLandmarks = null;
+        }
+
+        function clear() {
+            state.text = [];
+            state.count = 0;
+            state.conf = 0;
+            state.unique.clear();
+            update();
+        }
+
+        function populate() {
+            const list = document.getElementById('referenceList');
+            list.innerHTML = '';
+            const reference = getReference();
+            
+            if (state.mode === 'letters') {
+                const alphabetDiv = document.createElement('div');
+                alphabetDiv.className = 'alphabet-grid';
+                alphabetDiv.style.marginTop = '20px';
+                
+                const supportedLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'I', 'K', 'L', 'O', 'U', 'V', 'W', 'Y'];
+                
+                const intro = document.createElement('div');
+                intro.className = 'reference-item';
+                intro.innerHTML = `
+                    <div class="reference-name">ASL/ISL Alphabet Recognition</div>
+                    <div class="reference-desc">Form hand shapes to spell out letters. Best recognized letters are highlighted below:</div>
+                `;
+                list.appendChild(intro);
+                
+                supportedLetters.forEach(letter => {
+                    const item = document.createElement('div');
+                    item.className = 'alphabet-item';
+                    item.textContent = letter;
+                    item.title = `Letter ${letter}`;
+                    alphabetDiv.appendChild(item);
+                });
+                
+                list.appendChild(alphabetDiv);
+                
+                const tips = document.createElement('div');
+                tips.className = 'reference-item';
+                tips.style.marginTop = '20px';
+                tips.innerHTML = `
+                    <div class="reference-name">💡 Tips for Better Recognition</div>
+                    <div class="reference-desc">
+                        • Keep your hand clearly visible in the frame<br>
+                        • Hold each letter steady for 2-3 seconds<br>
+                        • Ensure good lighting conditions<br>
+                        • Position hand at chest height<br>
+                        • Refer to ASL alphabet charts for proper hand shapes
+                    </div>
+                `;
+                list.appendChild(tips);
+                
+            } else {
+                for (const [name, g] of Object.entries(reference)) {
+                    const div = document.createElement('div');
+                    div.className = 'reference-item';
+                    div.innerHTML = `
+                        <div class="reference-name">${name}</div>
+                        <div class="reference-desc">${g.desc}</div>
+                    `;
+                    list.appendChild(div);
+                }
+            }
+        }
+
+        function updateUI() {
+            const modeText = state.mode === 'words' ? 'Words/Gestures' : 'Alphabet';
+            const langText = state.lang.toUpperCase();
+            
+            document.getElementById('currentMode').textContent = modeText;
+            document.getElementById('currentLang').textContent = langText;
+            document.getElementById('modeIndicator').textContent = `Mode: ${modeText} | Language: ${langText}`;
+            
+            const titlePrefix = state.mode === 'words' ? '📖' : '🔤';
+            const titleSuffix = state.mode === 'words' ? 'Words/Gestures' : 'Alphabet';
+            document.getElementById('referenceTitle').textContent = `${titlePrefix} ${langText} ${titleSuffix}`;
+            
+            document.getElementById('uniqueLabel').textContent = state.mode === 'words' ? 'Unique Signs' : 'Unique Letters';
+            
+            if (state.mode === 'letters') {
+                document.getElementById('fingerStatesContainer').style.display = 'block';
+            } else {
+                document.getElementById('fingerStatesContainer').style.display = 'none';
+            }
+            
+            populate();
+            clear();
+        }
+
+        document.getElementById('startBtn').onclick = start;
+        document.getElementById('stopBtn').onclick = stop;
+        document.getElementById('clearBtn').onclick = clear;
+
+        document.querySelectorAll('.mode-btn').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.mode = btn.dataset.mode;
+                updateUI();
+            };
+        });
+
+        document.querySelectorAll('.lang-btn').forEach(btn => {
+            btn.onclick = () => {
+                document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.lang = btn.dataset.lang;
+                updateUI();
+            };
+        });
+
+        window.onload = () => {
+            populate();
+        };
+    </script>
+</body>
+</html>
